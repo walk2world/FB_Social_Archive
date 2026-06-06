@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>社交媒體編年史 - Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="data.js"></script>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --border: #e2e8f0;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 0;
+        }
+        
+        #page-list, #page-reader {
+            display: none;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+        }
+
+        header {
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        h1 { color: var(--primary); margin: 0; font-size: 1.5rem; }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        input, select {
+            padding: 8px 12px;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        input { flex-grow: 1; }
+        
+        .stats {
+            font-size: 14px;
+            color: #64748b;
+            margin-bottom: 10px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: left;
+            border-bottom: 1px solid var(--border);
+        }
+        th {
+            background: #f1f5f9;
+            font-weight: 600;
+        }
+        tr:hover {
+            background: #f8fafc;
+        }
+        
+        .badge {
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .badge-fb { background: #dbeafe; color: #1e40af; }
+        .badge-ig { background: #fce7f3; color: #9d174d; }
+        .badge-note { background: #fef3c7; color: #92400e; }
+        
+        .btn-view {
+            color: var(--primary);
+            cursor: pointer;
+            font-weight: 500;
+            text-decoration: none;
+        }
+        .btn-view:hover { text-decoration: underline; }
+
+        .reader-container {
+            max-width: 800px;
+            margin: 40px auto;
+            background: white;
+            padding: 60px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            min-height: 80vh;
+        }
+        .nav-back {
+            margin-bottom: 20px;
+            display: inline-block;
+            color: #64748b;
+            text-decoration: none;
+            font-weight: 500;
+            cursor: pointer;
+        }
+        .nav-back:hover { color: var(--primary); }
+
+        .markdown-body { 
+            line-height: 1.8; 
+            color: #334155; 
+            font-size: 17px;
+            word-wrap: break-word;
+        }
+        .markdown-body h1 { border-bottom: 1px solid #e2e8f0; padding-bottom: 0.3em; margin-top: 0; }
+        .markdown-body img { max-width: 100%; border-radius: 8px; margin: 24px 0; display: block; }
+        .markdown-body blockquote { border-left: 4px solid #e2e8f0; padding-left: 1.5rem; color: #64748b; margin: 20px 0; font-style: italic; }
+        .markdown-body a { color: var(--primary); text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <div id="page-list">
+        <div class="container">
+            <header>
+                <h1>📜 社交媒體編年史</h1>
+                <div class="stats" id="statsDisplay">載入中...</div>
+            </header>
+
+            <div class="controls">
+                <input type="text" id="searchInput" placeholder="搜尋標題關鍵字..." onkeyup="filterData()">
+                <select id="sourceFilter" onchange="filterData()">
+                    <option value="">所有來源</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Instagram">Instagram</option>
+                    <option value="Facebook Notes">Facebook 網誌</option>
+                </select>
+            </div>
+
+            <table id="dataTable">
+                <thead>
+                    <tr>
+                        <th width="120">日期</th>
+                        <th>標題</th>
+                        <th width="120">來源</th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="page-reader">
+        <div class="container">
+            <a class="nav-back" onclick="goBack()">← 返回列表</a>
+            <div class="reader-container">
+                <div id="markdownContent" class="markdown-body"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.addEventListener('hashchange', router);
+        window.addEventListener('load', router);
+
+        function router() {
+            const hash = window.location.hash;
+            if (hash.startsWith('#post/')) {
+                const postPath = decodeURIComponent(hash.replace('#post/', ''));
+                showReader(postPath);
+            } else {
+                showList();
+            }
+        }
+
+        function showList() {
+            document.getElementById('page-list').style.display = 'block';
+            document.getElementById('page-reader').style.display = 'none';
+            document.title = "社交媒體編年史 - Dashboard";
+            if (typeof social_data !== 'undefined') renderTable(social_data);
+        }
+
+        function showReader(id) {
+            document.getElementById('page-list').style.display = 'none';
+            document.getElementById('page-reader').style.display = 'block';
+            window.scrollTo(0, 0);
+            const content = document.getElementById('markdownContent');
+            const item = social_data.find(x => x.path === id);
+            if (item && item.content) {
+                document.title = item.title + " - 社交媒體編年史";
+                content.innerHTML = `<h1>${escapeHtml(item.title)}</h1>` + marked.parse(item.content);
+            } else {
+                content.innerHTML = '<p style="color:red">找不到內容。</p>';
+            }
+        }
+
+        function goBack() { window.location.hash = ''; }
+        function escapeHtml(unsafe) { return (unsafe || "").replace(/[&<"']/g, m => ({'&':'&amp;','<':'&lt;','"':'&quot;',"'":"&#039;"}[m])); }
+        function getBadgeClass(source) {
+            if (source.includes("Note")) return "badge badge-note";
+            if (source.includes("Instagram")) return "badge badge-ig";
+            return "badge badge-fb";
+        }
+
+        function renderTable(data) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = data.map(item => `
+                <tr>
+                    <td>${item.date}</td>
+                    <td><a class="btn-view" href="#post/${item.path}">${escapeHtml(item.title)}</a></td>
+                    <td><span class="${getBadgeClass(item.source)}">${item.source}</span></td>
+                </tr>
+            `).join('');
+            document.getElementById('statsDisplay').innerText = `總計: ${data.length} 筆項目`;
+        }
+
+        function filterData() {
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const source = document.getElementById('sourceFilter').value;
+            const filtered = social_data.filter(item => (item.title || "").toLowerCase().includes(search) && (source === "" || item.source === source));
+            renderTable(filtered);
+        }
+    </script>
+</body>
+</html>
