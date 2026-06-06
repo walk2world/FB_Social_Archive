@@ -205,15 +205,22 @@ class SocialMediaOrganizer:
         
         # Build data for JS with embedded content to bypass CORS
         js_data = []
+        # Also build content for Chronicle.md
+        chronicle_md_content = "# 📜 社交媒體編年史\n\n> 這是你所有社交媒體貼文的總索引 (由 AI 自動產生)。\n\n| 日期 | 標題 | 來源 |\n| :--- | :--- | :--- |\n"
+        
         for item in self.posts_metadata:
             full_item = item.copy()
             md_path = self.target_root / item['path']
             if md_path.exists():
                 with open(md_path, 'r', encoding='utf-8') as f:
-                    content = f.read()
-                    # Remove frontmatter for cleaner rendering
-                    content = re.sub(r'^---[\s\S]*?---', '', content).strip()
-                    full_item['content'] = content
+                    raw_content = f.read()
+                    # Remove frontmatter for cleaner rendering in JS
+                    clean_content = re.sub(r'^---[\s\S]*?---', '', raw_content).strip()
+                    full_item['content'] = clean_content
+                
+                # Add to Chronicle.md (Escape pipe for markdown tables)
+                display_title = item['title'].replace('|', '\|')
+                chronicle_md_content += f"| {item['date']} | [[{item['path']}\\|{display_title}]] | {item['source']} |\n"
             else:
                 full_item['content'] = "內容載入失敗。"
             js_data.append(full_item)
@@ -223,7 +230,12 @@ class SocialMediaOrganizer:
         with open(js_path, 'w', encoding='utf-8') as f:
             f.write(f"var social_data = {json.dumps(js_data, ensure_ascii=False)};")
             
-        logger.info(f"Generated summary: {json_path} and {js_path} (with embedded content)")
+        # Save Chronicle.md
+        chronicle_md_path = self.target_root / "Chronicle.md"
+        with open(chronicle_md_path, 'w', encoding='utf-8') as f:
+            f.write(chronicle_md_content)
+            
+        logger.info(f"Generated summary: {json_path}, {js_path}, and {chronicle_md_path}")
 
 if __name__ == "__main__":
     import argparse
